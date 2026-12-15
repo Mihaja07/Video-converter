@@ -54,6 +54,15 @@ QPushButton#cancel_btn:hover{
 QPushButton#cancel_btn:pressed{
     background: #8f0000;
 }
+QPushButton#error{
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    color: #be2b2b;
+    font-weight: bold;
+    background: transparent;
+    text-align: left;
+}
 
 
 QLineEdit{

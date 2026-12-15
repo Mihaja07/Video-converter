@@ -36,6 +36,7 @@ class ConvertWorker(QObject):
     progress_signal = pyqtSignal(int)
     info_signal = pyqtSignal(str)
     finished_signal = pyqtSignal()
+    failed_signal = pyqtSignal(str)
 
     def __init__(self, file:str, duration:str):
         super().__init__()
@@ -103,7 +104,7 @@ class ConvertWorker(QObject):
             except FileNotFoundError:
                 pass
         else:
-            print("Failed to convert video, see ffmpeg_log.txt for more detail")
+            self.failed_signal.emit(self.file)
             with open("ffmpeg_log.txt", "a") as log_file:
                 now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 log_file.write(f"\n\n\n#-#-#-#-#-#-#-#-#-#-#-#-[{now}]-#-#-#-#-#-#-#-#-#-#-#-#\n\ncommand: {' '.join(command)}\n---------------------------------------------------------------------\n\n")

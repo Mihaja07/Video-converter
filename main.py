@@ -5,9 +5,7 @@ from PyQt5.QtGui import QIcon
 from worker import CheckFFMPEG, ConvertWorker
 from data import Data
 from utils import *
-import subprocess
 import sys
-import re
 import os
 
 
@@ -28,6 +26,8 @@ class Tool(QWidget):
         self.data.get('output', os.path.join('C:/Users', os.getlogin(), 'Videos/').replace('\\', '/'))
         self.data.get('replace', False)
         self.files_selected = []
+        self.failed_files = []
+        self.has_error = False
         self.converting = False
     
     def initUI(self):
@@ -81,7 +81,7 @@ class Tool(QWidget):
         quality_cbx.setToolTip("Higher quality outputs smaller files\n28 good, 51 worst")
         quality_cbx.valueChanged.connect(lambda x: self.data.save('quality', x))
         self.resolution_cbx = QComboBox()
-        self.resolution_opt = ["1920x1080", "1366x768", "1280x720", "960x540", "850x480", "640x360"]
+        self.resolution_opt = ["1920x1080", "1366x768", "1280x720", "960x540", "850x480", "640x360", "426x240", "256x144"]
         self.resolution_cbx.addItems(self.resolution_opt)
         self.resolution_cbx.setCurrentText(self.data.get('resolution', '1280x720'))
         self.resolution_cbx.currentTextChanged.connect(lambda x: self.data.save('resolution', x))
@@ -103,6 +103,10 @@ class Tool(QWidget):
         self.cancel_btn = QPushButton("Cancel this task")
         self.cancel_btn.setObjectName("cancel_btn")
         self.cancel_btn.clicked.connect(self.cancel_task)
+        self.info = QPushButton("")
+        self.info.setObjectName("error")
+        self.info.clicked.connect(self.open_log)
+        self.info.hide()
 
         layout.addWidget(QLabel("File:"))
         layout.addLayout(input_layout)
@@ -119,6 +123,7 @@ class Tool(QWidget):
         layout.addWidget(self.reuse_settings_chb)
         layout.addWidget(self.convert_btn)
         layout.addWidget(self.cancel_btn)
+        layout.addWidget(self.info)
 
         self.cancel_btn.hide()
     
@@ -195,6 +200,32 @@ class Tool(QWidget):
             self.data.save('output', path)
             self.output_field.setText(path)
             self.output_field.setToolTip(path)
+    
+    def show_error(self):
+        """Show how many files failed"""
+        if len(self.failed_files) > 0:
+            self.info.show()
+            self.has_error = True
+            self.info.setText(f"Failed to convert {len(self.failed_files)} files")
+            files = ""
+            if len(self.failed_files) == 1:
+                self.info.setToolTip(self.failed_files[0])
+            elif len(self.failed_files) > 1:
+                for file in self.failed_files[:-1]:
+                    files += file + "\n"
+                files += self.failed_files[-1]
+                self.info.setToolTip(files)
+        else:
+            self.info.hide()
+            self.has_error = False
+            self.info.setText("")
+            self.info.setToolTip(None)
+        self.failed_files = []
+    
+    def open_log(self):
+        if self.has_error:
+            os.startfile(os.path.join(os.getcwd(), "ffmpeg_log.txt"))
+            self.show_error()
 
     def convert(self):
         def finished():
@@ -233,6 +264,7 @@ class Tool(QWidget):
                 self.converting = True
         except IndexError:
             self.input_field.setText("0 files selected")
+            self.show_error()
             change_convert_btn_label(self.convert_btn, default=True)
             self.files_selected = []
             self.converting = False
@@ -247,6 +279,7 @@ class Tool(QWidget):
         self.worker.progress_signal.connect(self.progress_bar.setValue)
         self.worker.info_signal.connect(self.status_lb.setText)
         self.worker.finished_signal.connect(finished)
+        self.worker.failed_signal.connect(self.failed_files.append)
         self.convert_thread.started.connect(self.worker.run)
 
         self.convert_thread.start()
