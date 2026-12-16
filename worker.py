@@ -53,6 +53,8 @@ class ConvertWorker(QObject):
         self.killed = True
     
     def run(self):
+        tries = 1
+
         def get_progress(time):
 
             time_fmt = "%H:%M:%S"
@@ -70,26 +72,48 @@ class ConvertWorker(QObject):
         
         command = ["ffmpeg", "-i", self.file, "-vf", "scale="+self.data.get('resolution').replace('x', ':'), "-c:v", Data().get("encode")]+self.data.get('quality_cmd')+[str(self.data.get('quality')), self.new_name]
         
-        self.proc = subprocess.Popen(command, stderr=subprocess.PIPE, text=True, bufsize=1, creationflags=subprocess.CREATE_NO_WINDOW)
-        success = False
-        log = ""
-        while True:
-            try:
-                for line in self.proc.stderr:
-                    time = re.search(r"time=\d\d:\d\d:\d\d.\d\d", line)
-                    fps = re.search(r"fps=......", line)
-                    elapsed = re.search(r"elapsed=..........", line)
-                    if None not in (time, fps):
-                        time = time.group(0)[5:13].strip()
-                        self.progress_signal.emit(get_progress(time))
-                        fps = fps.group(0)[4:fps.group(0).find('q')-1].strip()
-                        elapsed = elapsed.group(0)[8:]
-                        self.info_signal.emit(f"fps: {fps}      elapsed: {elapsed}")
-                        success = True
-                    log += line
+        while tries < 3:
+            self.proc = subprocess.Popen(command, stderr=subprocess.PIPE, text=True, bufsize=1, creationflags=subprocess.CREATE_NO_WINDOW)
+            success = False
+            log = ""
+            while True:
+                try:
+                    for line in self.proc.stderr:
+                        time = re.search(r"time=\d\d:\d\d:\d\d.\d\d", line)
+                        fps = re.search(r"fps=......", line)
+                        elapsed = re.search(r"elapsed=..........", line)
+                        if None not in (time, fps):
+                            time = time.group(0)[5:13].strip()
+                            self.progress_signal.emit(get_progress(time))
+                            fps = fps.group(0)[4:fps.group(0).find('q')-1].strip()
+                            elapsed = elapsed.group(0)[8:]
+                            self.info_signal.emit(f"fps: {fps}      elapsed: {elapsed}")
+                            success = True
+                        print(line)
+                        log += line
+                    break
+                except UnicodeDecodeError:
+                    continue
+            if not success:
+                if tries == 1:
+                    command = ["ffmpeg", "-i", self.file, "-vf", "scale="+self.data.get('resolution').replace('x', ':'), "-c:v", Data().get("encode")]+self.data.get('quality_cmd')+[str(self.data.get('quality')), "-ac", "6", self.new_name]
+                    self.proc.kill()
+                    log = ""
+                    try:
+                        os.remove(self.new_name)
+                    except FileNotFoundError:
+                        pass
+                elif tries == 2:
+                    command = ["ffmpeg", "-i", self.file, "-vf", "scale="+self.data.get('resolution').replace('x', ':'), "-c:v", Data().get("encode")]+self.data.get('quality_cmd')+[str(self.data.get('quality')), "-channel_layout", "5.1", self.new_name]
+                    self.proc.kill()
+                    log = ""
+                    try:
+                        os.remove(self.new_name)
+                    except FileNotFoundError:
+                        pass
+                tries += 1
+            else:
                 break
-            except UnicodeDecodeError:
-                continue
 
         if success and not self.killed:
             if self.data.get('replace'):
